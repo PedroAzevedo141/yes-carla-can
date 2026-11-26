@@ -403,19 +403,35 @@ class CarlaSource(Source):
                                            attachment_type=carla.AttachmentType.SpringArm)
             self.chase.listen(self.on_world_image)
         interval = .05 if self.drive is not None else .2
-        last_manual = None
+        auto_on = True        # the demo ego spawns under autopilot
+        brake_until = 0.0
         while not self.stop.wait(interval):
             if not ego.is_alive:
                 raise RuntimeError("O veiculo foi reiniciado; reabra o painel para anexar a nova camera.")
-            if self.drive is not None:
-                state = self.drive.snapshot()
-                if state["manual"] != last_manual:
-                    ego.set_autopilot(not state["manual"])
-                    last_manual = state["manual"]
-                if state["manual"]:
-                    ego.apply_control(carla.VehicleControl(
-                        throttle=state["throttle"], steer=state["steer"],
-                        brake=state["brake"], reverse=state["reverse"]))
+            if self.drive is None:
+                continue
+            state = self.drive.snapshot()
+            now = time.monotonic()
+            if state["safety_brake"]:
+                brake_until = now + .4        # hold the brake briefly to avoid flicker
+            if now < brake_until:
+                # Emergency brake raised by the decision layer (e.g. phantom braking):
+                # seize the vehicle from autopilot and stop it so the harm is visible.
+                if auto_on:
+                    ego.set_autopilot(False)
+                    auto_on = False
+                ego.apply_control(carla.VehicleControl(
+                    throttle=0.0, brake=1.0, steer=state["steer"] if state["manual"] else 0.0))
+            elif state["manual"]:
+                if auto_on:
+                    ego.set_autopilot(False)
+                    auto_on = False
+                ego.apply_control(carla.VehicleControl(
+                    throttle=state["throttle"], steer=state["steer"],
+                    brake=state["brake"], reverse=state["reverse"]))
+            elif not auto_on:
+                ego.set_autopilot(True)
+                auto_on = True
 
     def on_image(self, image):
         if self.stop.is_set():

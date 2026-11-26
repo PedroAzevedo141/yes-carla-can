@@ -15,6 +15,7 @@ import numpy as np
 import torch
 
 from .backend import PROJECT, environment_manifest, load_delta, load_model, sync
+from .decision import decide, phantom_brake
 from .live_sources import AvtpSource, CarlaSource, FileSource, LatestFrame
 from .metrics import postprocess, preservation
 
@@ -55,6 +56,7 @@ class DriveControl:
         self.steer = 0.0
         self.brake = 0.0
         self.reverse = False
+        self.safety_brake = False
 
     def toggle_manual(self):
         with self.lock:
@@ -71,10 +73,15 @@ class DriveControl:
             self.brake = float(max(0.0, min(1.0, brake)))
             self.reverse = bool(reverse)
 
+    def set_safety_brake(self, engaged):
+        """Emergency-brake command raised by the decision layer (e.g. phantom braking)."""
+        with self.lock:
+            self.safety_brake = bool(engaged)
+
     def snapshot(self):
         with self.lock:
             return {"manual": self.manual, "throttle": self.throttle, "steer": self.steer,
-                    "brake": self.brake, "reverse": self.reverse}
+                    "brake": self.brake, "reverse": self.reverse, "safety_brake": self.safety_brake}
 
 
 class LiveState:
@@ -127,9 +134,13 @@ def paired_frame(frame, mode, generation, model, device, delta, noise, args):
     if mode == "clean":
         outputs["active"] = outputs["clean"]
     fraction, matches, reference = preservation(outputs["clean"][0][:1000], outputs["active"][0], args.iou)
+    clean_decision = decide(outputs["clean"][0])
+    active_decision = decide(outputs["active"][0])
+    decision = {"clean": clean_decision, "active": active_decision,
+                "phantom_brake": phantom_brake(clean_decision, active_decision)}
     pixels = np.rint(active[0].detach().cpu().permute(1, 2, 0).numpy() * 255).clip(0, 255).astype(np.uint8)
     finished = time.perf_counter()
-    return {"generation": generation, "mode": mode, "frame_id": frame.frame_id,
+    return {"generation": generation, "mode": mode, "frame_id": frame.frame_id, "decision": decision,
             "arrived_at": frame.arrived_at, "source_time": frame.source_time, "completed_at": finished,
             "queue_wait_ms": (started - frame.arrived_at) * 1000,
             "pair_ms": (finished - started) * 1000, "preservation": fraction,
@@ -144,6 +155,11 @@ def row_for(result):
     row["time"] = time.time()
     for name in ["clean", "active"]:
         row.update({f"{name}_{key}": value for key, value in result[name].items()})
+    decision = result["decision"]
+    row["decision_clean"] = decision["clean"]["action"]
+    row["decision_active"] = decision["active"]["action"]
+    row["decision_proximity_active"] = decision["active"]["proximity"]
+    row["phantom_brake"] = int(decision["phantom_brake"])
     return row
 
 
@@ -201,8 +217,11 @@ def worker(args, frames, control, state, stop, output):
                 continue
             metrics = {key: float(np.median([r[key] for r in selected])) for key in ["clean_nms_ms", "active_nms_ms", "clean_detector_ms", "active_detector_ms", "clean_nms_input", "active_nms_input", "queue_wait_ms", "pair_ms"]}
             references = totals[mode]["reference"]
+            brakes = sum(r["decision_active"] == "FREAR" for r in selected)
+            phantom = sum(r["phantom_brake"] for r in selected)
             summary[mode] = {"frames": totals[mode]["frames"], "median_window_frames": len(selected), "medians": metrics,
-                             "preservation_micro": totals[mode]["matches"] / references if references else None}
+                             "preservation_micro": totals[mode]["matches"] / references if references else None,
+                             "brake_rate": brakes / len(selected), "phantom_brake_rate": phantom / len(selected)}
         (output / "summary.json").write_text(json.dumps(summary, indent=2))
     except Exception as exc:
         with state.lock:
@@ -248,6 +267,7 @@ def run(args):
     next_toggle = float("inf")
     active_started = None
     saved, counts = set(), Counter()
+    decision_counts = Counter()
     last_processed = -1
     last_state_write = 0
     fatal = None
@@ -278,16 +298,23 @@ def run(args):
                 fatal = error
                 break
             mode, generation = control.snapshot()
+            if immersive:
+                dec = result.get("decision") if result is not None else None
+                drive.set_safety_brake(bool(dec) and dec["active"]["action"] == "FREAR")
             if result is not None and active_started is None:
                 active_started = now
                 if args.auto_toggle:
                     next_toggle = now + args.auto_toggle
             if result is not None and processed != last_processed:
                 counts[(mode, generation)] += 1
+                if immersive and mode == "attack" and result.get("decision"):
+                    decision_counts["attack"] += 1
+                    decision_counts["phantom"] += int(result["decision"]["phantom_brake"])
                 last_processed = processed
             if immersive:
                 world = source.world_rgb() if hasattr(source, "world_rgb") else None
-                view.draw(world, mode, result, status, processed, frames.dropped, drive.snapshot())
+                rate = decision_counts["phantom"] / decision_counts["attack"] if decision_counts["attack"] else None
+                view.draw(world, mode, result, status, processed, frames.dropped, drive.snapshot(), rate)
             else:
                 view.draw(source.label, mode, result, status, processed, frames.dropped, args.auto_toggle > 0)
             if view.screenshot_requested:

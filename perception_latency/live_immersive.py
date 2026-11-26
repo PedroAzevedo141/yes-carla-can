@@ -89,7 +89,7 @@ class ImmersiveView:
             cv2.rectangle(image, (x1, y1), (x2, y2), color, 1)
         return self.pg.image.frombuffer(np.ascontiguousarray(image).tobytes(), size, "RGB").copy()
 
-    def draw(self, world_rgb, mode, result, status, processed, dropped, drive):
+    def draw(self, world_rgb, mode, result, status, processed, dropped, drive, phantom_rate=None):
         pg = self.pg
         active_color = RED if mode == "attack" else GOLD if mode == "random" else CYAN
         manual = drive["manual"]
@@ -123,6 +123,9 @@ class ImmersiveView:
                   RED if attack_on else PANEL, BG if attack_on else TEXT)
         self.pill(margin + 220, hud_y, "DIRECAO: " + ("MANUAL" if manual else "AUTOPILOT"),
                   GREEN if manual else PANEL, BG if manual else TEXT)
+        braking = drive.get("safety_brake", False)
+        self.pill(margin + 440, hud_y, "FREIO: " + ("ACIONADO" if braking else "livre"),
+                  RED if braking else PANEL, BG if braking else TEXT)
         metrics = result["active"] if result is not None else None
         my = hud_y + 48
         if metrics is not None:
@@ -132,6 +135,18 @@ class ImmersiveView:
             retained = "--" if result["preservation"] is None else f"{100 * result['preservation']:.1f}%"
             self.text(f"Detector  {metrics['detector_ms']:.2f} ms   |   Reais preservadas  {retained}",
                       (margin, my + 34), MUTED, self.small)
+        decision = result.get("decision") if result is not None else None
+        dy = my + 62
+        if decision is not None:
+            self.text(f"Decisao limpa: {decision['clean']['action']}", (margin, dy), CYAN)
+            action = decision["active"]["action"]
+            self.text(f"Decisao sob {LABELS[mode]}: {action}", (margin + 280, dy),
+                      RED if action == "FREAR" else GREEN)
+            if decision["phantom_brake"]:
+                self.text("FRENAGEM-FANTASMA", (margin + 640, dy - 4), RED, self.big)
+        if phantom_rate is not None:
+            self.text(f"Freadas-fantasma: {100 * phantom_rate:.0f}% dos frames sob ataque",
+                      (margin, dy + 26), MUTED, self.small)
         hint = ("Espaco: liga/desliga ataque   C/V/N: limpa/ataque/ruido   M: autopilot<->manual   "
                 "WASD/setas: dirigir   Shift: re   P: foto   Esc: sair")
         self.text(hint, (margin, self.height - 26), MUTED, self.small)
