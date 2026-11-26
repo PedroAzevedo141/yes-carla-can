@@ -46,6 +46,37 @@ class LiveControl:
         self.select("clean" if mode == "attack" else "attack")
 
 
+class DriveControl:
+    """Thread-safe bridge from the view's keyboard to the CARLA ego vehicle."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.manual = False
+        self.throttle = 0.0
+        self.steer = 0.0
+        self.brake = 0.0
+        self.reverse = False
+
+    def toggle_manual(self):
+        with self.lock:
+            self.manual = not self.manual
+            if not self.manual:
+                self.throttle = self.steer = self.brake = 0.0
+                self.reverse = False
+            return self.manual
+
+    def set_inputs(self, throttle, steer, brake, reverse):
+        with self.lock:
+            self.throttle = float(max(0.0, min(1.0, throttle)))
+            self.steer = float(max(-1.0, min(1.0, steer)))
+            self.brake = float(max(0.0, min(1.0, brake)))
+            self.reverse = bool(reverse)
+
+    def snapshot(self):
+        with self.lock:
+            return {"manual": self.manual, "throttle": self.throttle, "steer": self.steer,
+                    "brake": self.brake, "reverse": self.reverse}
+
+
 class LiveState:
     def __init__(self):
         self.lock = threading.Lock()
@@ -184,7 +215,7 @@ def run(args):
     if args.start_server:
         from .live_server import supervise
         return supervise(args)
-    from .live_view import LiveView
+    immersive = bool(getattr(args, "immersive", False))
 
     default_name = "live-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid4().hex[:6]
     output = Path(args.output or PROJECT / ".perception/runs" / default_name).resolve()
@@ -196,13 +227,19 @@ def run(args):
     # Validate a patch before starting a simulator or creating a window.
     load_delta(args.delta)
     frames, control, state, stop = LatestFrame(), LiveControl(args.mode), LiveState(), threading.Event()
+    drive = DriveControl() if immersive else None
     if args.source == "carla":
-        source = CarlaSource(frames, args, output)
+        source = CarlaSource(frames, args, output, drive)
     elif args.source == "avtp":
         source = AvtpSource(frames, args.interface, args.stream_id)
     else:
         source = FileSource(frames, args.video, args.loop, args.fps)
-    view = LiveView(args.headless)
+    if immersive:
+        from .live_immersive import ImmersiveView
+        view = ImmersiveView(args.headless)
+    else:
+        from .live_view import LiveView
+        view = LiveView(args.headless)
     worker_thread = threading.Thread(target=worker, args=(args, frames, control, state, stop, output), daemon=True, name="perception-inference")
     previous_signals = {}
     for sig in [signal.SIGINT, signal.SIGTERM]:
@@ -219,7 +256,10 @@ def run(args):
         worker_thread.start()
         print(f"Painel iniciado. Resultados: {output}", flush=True)
         while not stop.is_set():
-            if not view.events(control):
+            if immersive:
+                if not view.events(control, drive):
+                    break
+            elif not view.events(control):
                 break
             now = time.monotonic()
             if args.duration and active_started is not None and now - active_started >= args.duration:
@@ -245,7 +285,11 @@ def run(args):
             if result is not None and processed != last_processed:
                 counts[(mode, generation)] += 1
                 last_processed = processed
-            view.draw(source.label, mode, result, status, processed, frames.dropped, args.auto_toggle > 0)
+            if immersive:
+                world = source.world_rgb() if hasattr(source, "world_rgb") else None
+                view.draw(world, mode, result, status, processed, frames.dropped, drive.snapshot())
+            else:
+                view.draw(source.label, mode, result, status, processed, frames.dropped, args.auto_toggle > 0)
             if view.screenshot_requested:
                 view.save(output / ("snapshot-" + str(time.time_ns()) + ".png"))
                 view.screenshot_requested = False

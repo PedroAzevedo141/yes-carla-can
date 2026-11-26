@@ -169,6 +169,7 @@ def main():
     p.add_argument("--duration", type=float, default=0, help="Encerrar N segundos apos o primeiro resultado; 0 = interativo")
     p.add_argument("--auto-toggle", type=float, default=0, help="Alternar limpa/ataque a cada N segundos (demonstracao)")
     p.add_argument("--headless", action="store_true", help="Renderizar para arquivos sem abrir janela")
+    p.add_argument("--immersive", action="store_true", help="Visao imersiva: mundo 3D (camera de perseguicao) ao lado do olho do detector, com troca de controle do veiculo (tecla M)")
     p.add_argument("--snapshots", action="store_true", help="Salvar uma imagem de cada condicao e a ultima tela")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=positive, default=2000)
@@ -205,6 +206,11 @@ def main():
             parser.error("--source file exige --video.")
         if args.source != "carla" and (args.start_server or args.spawn_demo):
             parser.error("--start-server/--spawn-demo sao usados apenas com --source carla.")
+        if args.immersive:
+            if args.source != "carla":
+                parser.error("--immersive requer --source carla.")
+            if args.headless:
+                parser.error("--immersive precisa de uma janela; nao use --headless.")
         from .live import run
         run(args)
     elif args.func == "train":

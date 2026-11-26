@@ -303,12 +303,16 @@ class AvtpSource(Source):
 class CarlaSource(Source):
     label = "Camera CARLA ao vivo (conexao direta)"
 
-    def __init__(self, frames, args, output):
+    def __init__(self, frames, args, output, drive=None):
         super().__init__(frames)
         self.args = args
         self.camera = None
+        self.chase = None
         self.owned = []
         self.output = output
+        self.drive = drive
+        self._world_lock = threading.Lock()
+        self._world = None
         from .live_server import ServerHandle
         self.server = ServerHandle()
 
@@ -388,9 +392,30 @@ class CarlaSource(Source):
                                                    z=ego.bounding_box.extent.z + .6), carla.Rotation(pitch=0))
         self.camera = world.spawn_actor(bp, transform, attach_to=ego, attachment_type=carla.AttachmentType.Rigid)
         self.camera.listen(self.on_image)
-        while not self.stop.wait(.2):
+        # Immersive view: a third-person chase camera renders the world beside
+        # the detector eye. It feeds the display only, never the detector.
+        if self.drive is not None:
+            chase_bp = world.get_blueprint_library().find("sensor.camera.rgb")
+            for key, value in {"image_size_x": "640", "image_size_y": "360", "fov": "95"}.items():
+                chase_bp.set_attribute(key, value)
+            chase_tf = carla.Transform(carla.Location(x=-6.0, z=3.0), carla.Rotation(pitch=-14))
+            self.chase = world.spawn_actor(chase_bp, chase_tf, attach_to=ego,
+                                           attachment_type=carla.AttachmentType.SpringArm)
+            self.chase.listen(self.on_world_image)
+        interval = .05 if self.drive is not None else .2
+        last_manual = None
+        while not self.stop.wait(interval):
             if not ego.is_alive:
                 raise RuntimeError("O veiculo foi reiniciado; reabra o painel para anexar a nova camera.")
+            if self.drive is not None:
+                state = self.drive.snapshot()
+                if state["manual"] != last_manual:
+                    ego.set_autopilot(not state["manual"])
+                    last_manual = state["manual"]
+                if state["manual"]:
+                    ego.apply_control(carla.VehicleControl(
+                        throttle=state["throttle"], steer=state["steer"],
+                        brake=state["brake"], reverse=state["reverse"]))
 
     def on_image(self, image):
         if self.stop.is_set():
@@ -400,6 +425,18 @@ class CarlaSource(Source):
         self.received += 1
         self.frames.publish(LiveFrame(rgb, int(image.frame), time.perf_counter(), float(image.timestamp)))
 
+    def on_world_image(self, image):
+        if self.stop.is_set():
+            return
+        bgra = np.frombuffer(image.raw_data, dtype=np.uint8).reshape(image.height, image.width, 4)
+        rgb = np.ascontiguousarray(bgra[:, :, :3][:, :, ::-1])
+        with self._world_lock:
+            self._world = rgb
+
+    def world_rgb(self):
+        with self._world_lock:
+            return None if self._world is None else self._world.copy()
+
     def diagnostics(self):
         return {**super().diagnostics(), "cleanup_error": getattr(self, "cleanup_error", None)}
 
@@ -408,22 +445,25 @@ class CarlaSource(Source):
         # Unregister autopilot vehicles before destruction. Destroy by IDs in
         # one batch, so stale Actor wrappers are never called individually.
         actor_ids = [actor.id for actor in self.owned]
-        if self.camera is not None:
-            try:
-                self.camera.stop()
-            except RuntimeError:
-                pass
+        chase = getattr(self, "chase", None)
+        for sensor in (self.camera, chase):
+            if sensor is not None:
+                try:
+                    sensor.stop()
+                except RuntimeError:
+                    pass
         if hasattr(self, "client"):
             try:
                 if actor_ids:
                     self.client.apply_batch_sync([carla.command.SetAutopilot(actor_id, False) for actor_id in actor_ids], False)
                     self.client.get_world().wait_for_tick(1.0)
-                destroy_ids = actor_ids + ([self.camera.id] if self.camera is not None else [])
+                destroy_ids = actor_ids + [sensor.id for sensor in (self.camera, chase) if sensor is not None]
                 if destroy_ids:
                     self.client.apply_batch_sync([carla.command.DestroyActor(actor_id) for actor_id in destroy_ids], False)
             except RuntimeError as exc:
                 self.cleanup_error = str(exc)
         self.camera = None
+        self.chase = None
         self.owned.clear()
         self.server.close()
 
