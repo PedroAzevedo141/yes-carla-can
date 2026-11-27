@@ -108,6 +108,9 @@ def split_images(args):
 
 def run_scenario(args):
     """Deterministic transversal-crossing scenario: clean / attack / attack+defense."""
+    if getattr(args, "carla", False):
+        from .scenario_carla import run_carla
+        return run_carla(args)
     from .scenario import evaluate
     results = evaluate()
     header = f"{'Condicao':<16}{'Desfecho':<12}{'Ticks':<8}{'ego_pos':<10}crosser_pos"
@@ -148,9 +151,26 @@ def main():
     p.add_argument("--test-count", type=positive, default=30)
     p.add_argument("--seed", type=int, default=42)
     p.set_defaults(func=split_images)
-    p = commands.add_parser("scenario", help="Cenario deterministico de cruzamento (limpa/ataque/defesa)")
-    p.add_argument("--output", default=None, help="Salvar o desfecho das tres condicoes em JSON")
-    p.add_argument("--trace", action="store_true", help="Imprimir o traco por tick de cada condicao")
+    p = commands.add_parser("scenario", help="Cenario de cruzamento transversal (tabela ou visual no CARLA)")
+    p.add_argument("--output", default=None, help="Salvar o desfecho em JSON (e as fotos, no modo CARLA)")
+    p.add_argument("--trace", action="store_true", help="Imprimir o traco por tick (modelo puro)")
+    p.add_argument("--carla", action="store_true", help="Rodar o cenario VISUAL no CARLA (ego + veiculo transversal)")
+    p.add_argument("--condition", choices=["clean", "attack", "all"], default="all", help="Condicao a rodar no CARLA")
+    p.add_argument("--delta", default=str(Path(__file__).resolve().parents[1] / ".perception/runs/carla-attack-r04/delta.npy"))
+    p.add_argument("--device", default="cuda:0")
+    p.add_argument("--spawn-index", type=int, default=0, help="Indice do spawn point usado para posicionar o cruzamento")
+    p.add_argument("--map", default=None, help="Carregar um Town especifico (ex.: Town03)")
+    p.add_argument("--max-ticks", type=positive, default=120)
+    p.add_argument("--warmup", type=positive, default=10)
+    p.add_argument("--conf", type=float, default=0.25)
+    p.add_argument("--iou", type=float, default=0.45)
+    p.add_argument("--max-nms", type=positive, default=30000)
+    p.add_argument("--headless", action="store_true", help="Rodar sem janela (so o desfecho)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=positive, default=2000)
+    p.add_argument("--start-server", action="store_true", help="Iniciar o CARLA local se a porta estiver livre")
+    p.add_argument("--server-timeout", type=float, default=120)
+    p.add_argument("--carla-dir", default=str(Path(__file__).resolve().parents[1] / "carla-0-9-15"))
     p.set_defaults(func=run_scenario)
     for name in ["baseline", "train", "evaluate"]:
         p = commands.add_parser(name)

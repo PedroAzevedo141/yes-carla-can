@@ -34,6 +34,7 @@ class ImmersiveView:
         self.small = pygame.font.SysFont("DejaVu Sans", 13)
         self.title = pygame.font.SysFont("DejaVu Sans", 24, bold=True)
         self.big = pygame.font.SysFont("DejaVu Sans", 26, bold=True)
+        self.huge = pygame.font.SysFont("DejaVu Sans", 52, bold=True)
         self.clock = self.pg.time.Clock()
         self.screenshot_requested = False
 
@@ -89,7 +90,16 @@ class ImmersiveView:
             cv2.rectangle(image, (x1, y1), (x2, y2), color, 1)
         return self.pg.image.frombuffer(np.ascontiguousarray(image).tobytes(), size, "RGB").copy()
 
-    def draw(self, world_rgb, mode, result, status, processed, dropped, drive, phantom_rate=None):
+    def banner(self, text, color, top):
+        """Centre a large outcome label over the panels (e.g. ESCAPOU / TRAVOU)."""
+        pg = self.pg
+        surface = self.huge.render(text, True, color)
+        bx = (self.width - surface.get_width()) // 2
+        pg.draw.rect(self.screen, BG, (bx - 24, top - 6, surface.get_width() + 48, surface.get_height() + 12), border_radius=10)
+        pg.draw.rect(self.screen, color, (bx - 24, top - 6, surface.get_width() + 48, surface.get_height() + 12), width=3, border_radius=10)
+        self.screen.blit(surface, (bx, top))
+
+    def draw(self, world_rgb, mode, result, status, processed, dropped, drive, phantom_rate=None, outcome=None):
         pg = self.pg
         active_color = RED if mode == "attack" else GOLD if mode == "random" else CYAN
         manual = drive["manual"]
@@ -150,6 +160,9 @@ class ImmersiveView:
         hint = ("Espaco: liga/desliga ataque   C/V/N: limpa/ataque/ruido   M: autopilot<->manual   "
                 "WASD/setas: dirigir   Shift: re   P: foto   Esc: sair")
         self.text(hint, (margin, self.height - 26), MUTED, self.small)
+        if outcome is not None:
+            label, color = outcome
+            self.banner(label, color, top + ph // 2 - 30)
         if not self.headless:
             pg.display.flip()
 
