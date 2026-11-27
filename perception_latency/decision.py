@@ -17,12 +17,17 @@ ROAD_CLASSES = frozenset({0, 1, 2, 3, 5, 7})  # person, bicycle, car, motorcycle
 # monotonic proxy, not metric distance, and is labelled as such in the UI.
 ROI_LEFT, ROI_RIGHT = 0.30, 0.70     # central band == the ego's lane
 ROI_BOTTOM = 0.55                    # object must reach the lower half (near the road)
-BRAKE_HEIGHT = 0.18                  # box taller than this == close enough to brake
+BRAKE_HEIGHT = 0.18                  # a single box taller than this == close enough to brake
+FLOOD_COUNT = 6                      # this many road-class boxes in the path == a phantom flood
 
 
-def decide(boxes, size=640, classes=ROAD_CLASSES,
-           roi=(ROI_LEFT, ROI_RIGHT), bottom=ROI_BOTTOM, brake_height=BRAKE_HEIGHT):
+def decide(boxes, size=640, classes=ROAD_CLASSES, roi=(ROI_LEFT, ROI_RIGHT),
+           bottom=ROI_BOTTOM, brake_height=BRAKE_HEIGHT, flood_count=FLOOD_COUNT):
     """Return the braking decision for one frame's detector output.
+
+    Brake for a single close obstacle (tall box) OR for a flood of boxes in the
+    path -- the latter is the phantom-braking signal: the attack packs many small
+    phantom detections into the lane, which a naive obstacle rule reacts to.
 
     {"action": "FREAR"|"SEGUIR", "proximity": 0..1, "objects": n in the path}
     """
@@ -45,6 +50,8 @@ def decide(boxes, size=640, classes=ROAD_CLASSES,
         worst = max(worst, height)
         if height >= brake_height:
             trigger = True
+    if in_path >= flood_count:
+        trigger = True
     return {"action": "FREAR" if trigger else "SEGUIR", "proximity": round(worst, 3), "objects": in_path}
 
 

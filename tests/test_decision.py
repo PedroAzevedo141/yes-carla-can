@@ -30,6 +30,18 @@ def test_non_road_class_is_ignored():
     assert decide([NON_ROAD_IN_PATH])["action"] == "SEGUIR"
 
 
+def test_flood_of_small_boxes_in_path_brakes():
+    # The attack packs many short phantom boxes into the lane; none is "close",
+    # but the flood itself triggers the brake.
+    flood = [[300, 360, 330, 390, 0.5, 2] for _ in range(8)]
+    result = decide(flood)
+    assert result["action"] == "FREAR" and result["objects"] == 8
+
+
+def test_a_couple_boxes_in_path_do_not_brake():
+    assert decide([SMALL_CAR_IN_PATH, SMALL_CAR_IN_PATH])["action"] == "SEGUIR"
+
+
 def test_phantom_brake_flags_attack_only_brake():
     clean = decide([])                      # clean perception: nothing in the path
     attacked = decide([CLOSE_CAR_IN_PATH])  # attack invents a close obstacle

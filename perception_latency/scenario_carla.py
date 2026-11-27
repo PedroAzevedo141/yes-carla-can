@@ -66,7 +66,8 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
     ego_yaw = anchor.rotation.yaw
     crosser_yaw = ego_yaw + 90.0
     road_z = anchor.location.z + 0.1
-    scenario = CrossingScenario()
+    scenario = CrossingScenario(ego_step=args.ego_step, crosser_step=args.crosser_step,
+                                trigger_pos=args.trigger_pos)
     ex, ey = _forward(ego_yaw)
     center = carla.Location(x=anchor.location.x + ex * scenario.ego_start,
                             y=anchor.location.y + ey * scenario.ego_start, z=road_z)
@@ -114,6 +115,7 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
         armed_ticks = phantom_ticks = 0
         last = None
         while scenario.outcome() == RUNNING and scenario.tick < args.max_ticks:
+            loop_start = time.perf_counter()
             world.tick()
             front_rgb = _grab_rgb(front_q.get(timeout=5))
             world_rgb = _grab_rgb(chase_q.get(timeout=5))
@@ -149,6 +151,10 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
                           scenario.tick, 0, {"manual": False, "safety_brake": brake}, rate)
                 _pump(view)
                 view.tick()
+            # Pace the run so it is watchable, independent of detector speed.
+            elapsed = time.perf_counter() - loop_start
+            if elapsed < args.tick_seconds:
+                time.sleep(args.tick_seconds - elapsed)
 
         outcome = scenario.outcome() if scenario.outcome() != RUNNING else "BLOQUEADO"
         if view is not None and last is not None:
@@ -213,7 +219,7 @@ def run_carla(args):
     try:
         server.ensure(args, stop, output)
         client = carla.Client(args.host, args.port)
-        client.set_timeout(20)
+        client.set_timeout(60)   # map loading (load_world) can take well over 20 s
         world = client.load_world(args.map) if args.map else client.get_world()
         settings = world.get_settings()
         restore = (settings.synchronous_mode, settings.fixed_delta_seconds)
