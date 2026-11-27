@@ -106,6 +106,27 @@ def split_images(args):
     print(f"Amostra salva em {out}: {args.train_count} treino, {args.test_count} teste.")
 
 
+def run_scenario(args):
+    """Deterministic transversal-crossing scenario: clean / attack / attack+defense."""
+    from .scenario import evaluate
+    results = evaluate()
+    header = f"{'Condicao':<16}{'Desfecho':<12}{'Ticks':<8}{'ego_pos':<10}crosser_pos"
+    print(header)
+    print("-" * len(header))
+    for name, result in results.items():
+        print(f"{name:<16}{result['outcome']:<12}{result['ticks']:<8}{result['ego_pos']:<10}{result['crosser_pos']}")
+        if args.trace:
+            for step in result["trace"]:
+                print(f"    t={step['tick']:<3} ego={step['ego_pos']:<7} crosser={step['crosser_pos']:<7} freio={step['brake']}")
+    if args.output:
+        out = Path(args.output).resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        compact = {name: {key: value for key, value in result.items() if key != "trace"}
+                   for name, result in results.items()}
+        out.write_text(json.dumps(compact, indent=2, ensure_ascii=False))
+        print(f"\nResultado salvo em {out}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Groundswell / Yes CARLA CAN — laboratório de percepção")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -127,6 +148,10 @@ def main():
     p.add_argument("--test-count", type=positive, default=30)
     p.add_argument("--seed", type=int, default=42)
     p.set_defaults(func=split_images)
+    p = commands.add_parser("scenario", help="Cenario deterministico de cruzamento (limpa/ataque/defesa)")
+    p.add_argument("--output", default=None, help="Salvar o desfecho das tres condicoes em JSON")
+    p.add_argument("--trace", action="store_true", help="Imprimir o traco por tick de cada condicao")
+    p.set_defaults(func=run_scenario)
     for name in ["baseline", "train", "evaluate"]:
         p = commands.add_parser(name)
         p.add_argument("--images", required=True)
