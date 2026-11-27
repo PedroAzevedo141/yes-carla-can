@@ -219,7 +219,7 @@ def run_carla(args):
         restore = (settings.synchronous_mode, settings.fixed_delta_seconds)
         settings.synchronous_mode = True
         settings.fixed_delta_seconds = 0.05
-        world.set_settings(settings)
+        world.apply_settings(settings)
         for condition in conditions:
             results.append(_run_condition(world, carla, model, device, delta, view, args, condition, output))
     except KeyboardInterrupt:
@@ -228,7 +228,7 @@ def run_carla(args):
         if world is not None and restore is not None:
             settings = world.get_settings()
             settings.synchronous_mode, settings.fixed_delta_seconds = restore
-            world.set_settings(settings)
+            world.apply_settings(settings)
         if view is not None:
             view.close()
         stop.set()
