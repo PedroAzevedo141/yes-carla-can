@@ -247,6 +247,8 @@ def run(args):
     load_delta(args.delta)
     frames, control, state, stop = LatestFrame(), LiveControl(args.mode), LiveState(), threading.Event()
     drive = DriveControl() if immersive else None
+    if drive is not None:
+        drive.manual = True   # start TM-free (you drive); press M to try autopilot
     if args.source == "carla":
         source = CarlaSource(frames, args, output, drive)
     elif args.source == "avtp":

@@ -367,7 +367,12 @@ class CarlaSource(Source):
                 raise RuntimeError("Nao foi possivel criar o veiculo da demonstracao.")
             self.owned.append(ego)
             self.label = "CARLA ao vivo | demonstracao independente (sem CAN / AVTP)"
-            ego.set_autopilot(True)
+            # The immersive view drives the ego itself (manual by default), so it
+            # needs no Traffic Manager -- the TM segfaults on layered *_Opt maps.
+            # Background vehicles are then frozen instead of driven by the TM.
+            tm_free = self.drive is not None
+            if not tm_free:
+                ego.set_autopilot(True)
             origin = ego.get_location()
             traffic_bp = blueprints.find("vehicle.audi.a2")
             traffic_bp.set_attribute("role_name", "perception_demo_traffic")
@@ -378,7 +383,10 @@ class CarlaSource(Source):
                 actor = world.try_spawn_actor(traffic_bp, point)
                 if actor:
                     self.owned.append(actor)
-                    actor.set_autopilot(True)
+                    if tm_free:
+                        actor.set_simulate_physics(False)
+                    else:
+                        actor.set_autopilot(True)
                     count += 1
         if ego is None:
             raise RuntimeError("Veiculo do Yes Carla Can nao encontrado. Inicie o cliente ou use --spawn-demo para uma demonstracao independente.")
