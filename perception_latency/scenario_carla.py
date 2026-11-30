@@ -49,6 +49,36 @@ def _grab_rgb(image):
     return np.ascontiguousarray(bgra[:, :, :3][:, :, ::-1])
 
 
+def _clear_stale_actors(world):
+    """Destroy leftover vehicles and sensors from a previous (maybe killed) run.
+
+    ServerHandle reuses an already-running CARLA, so a crashed run leaves its
+    ego/crosser parked exactly on our staging spot and every later spawn there
+    collides (try_spawn_actor returns None). Starting from a clean world makes
+    the scenario robust to a killed run.
+    """
+    stale = [a for a in world.get_actors() if a.type_id.startswith(("vehicle.", "sensor."))]
+    for actor in stale:
+        try:
+            if actor.type_id.startswith("sensor."):
+                actor.stop()
+            actor.destroy()
+        except RuntimeError:
+            pass
+    if stale:
+        world.tick()
+
+
+def _spawn_with_retry(world, carla, blueprint, yaw, make_location):
+    """Spawn at make_location(z_bump), nudging up a little if the spot is blocked."""
+    for z_bump in (0.0, 0.3, 0.8, 1.5):
+        location = make_location(z_bump)
+        actor = world.try_spawn_actor(blueprint, carla.Transform(location, carla.Rotation(yaw=yaw)))
+        if actor is not None:
+            return actor
+    return None
+
+
 def _run_condition(world, carla, model, device, delta, view, args, condition, output):
     """Run one condition to its outcome and return a small result record."""
     from queue import Queue
@@ -77,14 +107,20 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
         location = carla.Location(x=center.x + fx * pos, y=center.y + fy * pos, z=road_z)
         return carla.Transform(location, carla.Rotation(yaw=yaw))
 
+    def location_at(yaw, pos):
+        fx, fy = _forward(yaw)
+        return lambda z_bump: carla.Location(x=center.x + fx * pos, y=center.y + fy * pos, z=road_z + z_bump)
+
+    _clear_stale_actors(world)
+
     owned, cameras = [], []
     try:
-        ego = world.try_spawn_actor(ego_bp, transform_at(ego_yaw, scenario.ego_pos))
+        ego = _spawn_with_retry(world, carla, ego_bp, ego_yaw, location_at(ego_yaw, scenario.ego_pos))
         if ego is None:
             raise RuntimeError(f"Nao foi possivel criar o ego no spawn-index {args.spawn_index}; tente outro.")
         owned.append(ego)
         ego.set_simulate_physics(False)
-        crosser = world.try_spawn_actor(crosser_bp, transform_at(crosser_yaw, scenario.crosser_pos))
+        crosser = _spawn_with_retry(world, carla, crosser_bp, crosser_yaw, location_at(crosser_yaw, scenario.crosser_pos))
         if crosser is None:
             raise RuntimeError("Nao foi possivel criar o veiculo transversal; tente outro --spawn-index.")
         owned.append(crosser)
