@@ -1,0 +1,15 @@
+<section id="ataque" data-transition="fade">
+<div class="eyebrow attack">O que está em jogo</div>
+<h2 class="title">Na malha de direção, o ataque vira colisão</h2>
+<div class="two-col" style="gap:40px">
+<div class="col">
+<img class="shot" style="height:468px" src="../../images/perception-defense-clean.png" alt="Cena limpa: o carro atravessa o cruzamento">
+<div class="cap"><span class="badge go">ESCAPOU</span>&nbsp;&nbsp;Cena limpa — o carro cruza em 28 ticks.</div>
+</div>
+<div class="col">
+<img class="shot" style="height:468px" src="../../images/perception-defense-attack.png" alt="Sob ataque: o carro freia por engano e colide">
+<div class="cap"><span class="badge stop">TRAVOU</span>&nbsp;&nbsp;Sob ataque — frenagem-fantasma em 100% dos frames.</div>
+</div>
+</div>
+<aside>Aqui fecho o loop até a decisão de direção, que é o que importa na prática. No cenário de cruzamento transversal: sem ataque, o carro lê a cena, decide seguir e escapa. Com o ataque ativo, o detector enxerga uma parede de fantasmas na faixa, a decisão vira FREAR por engano, o carro trava no meio do cruzamento e leva a batida. É o ataque saindo do papel e virando colisão.</aside>
+</section>

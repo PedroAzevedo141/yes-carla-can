@@ -1,0 +1,19 @@
+<section id="limitacao" data-transition="fade">
+<div class="eyebrow">Honestidade científica</div>
+<h2 class="title">O que ainda não resolve — e os próximos experimentos</h2>
+<div class="two-col" style="gap:56px">
+<div class="col">
+<h3 style="font-size:28px;color:var(--attack);margin-bottom:22px">A limitação</h3>
+<p class="lede" style="font-size:26px">O NMS limitado conserta <b style="color:var(--ink)">latência</b> e <b style="color:var(--ink)">segurança de direção</b>, mas não restaura o <b style="color:var(--ink)">recall</b> (cai a 6,6%): o corte por confiança mantém fantasmas de alta confiança e descarta carros reais. A segurança aqui vem do <b style="color:var(--ink)">IDS + decisão</b>, não de uma percepção perfeita.</p>
+</div>
+<div class="col">
+<h3 style="font-size:28px;color:var(--defense);margin-bottom:22px">Próximos experimentos</h3>
+<ul class="points">
+<li>Eliminar fantasmas por <i>objectness</i> — cf. Underload.</li>
+<li>Explorar a estrutura espacial do RPB: os fantasmas se concentram nas bordas.</li>
+<li>Atacante adaptativo que module M logo abaixo do limiar do IDS.</li>
+</ul>
+</div>
+</div>
+<aside>Faço questão de ser honesto sobre o limite, porque numa banca isso é força e não fraqueza. O que a minha defesa ainda não faz é restaurar o recall sob ataque ativo: como os fantasmas têm confiança alta, o corte por top-K acaba mantendo fantasma e jogando carro real fora. Ou seja, a segurança vem do IDS mais a decisão, não de enxergar perfeitamente. E isso abre três experimentos naturais para o projeto evoluir — e é aí que entra a continuidade da pesquisa.</aside>
+</section>

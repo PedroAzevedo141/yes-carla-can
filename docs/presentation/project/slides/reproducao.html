@@ -1,0 +1,9 @@
+<section id="reproducao" data-transition="fade">
+<div class="eyebrow">Reprodução · Parte 2</div>
+<h2 class="title">Repliquei os números do paper no meu hardware</h2>
+<div style="width:1560px;height:556px;margin:0 auto;display:flex;align-items:center;justify-content:center;background:#ffffff;border-radius:14px;border:1px solid var(--line);padding:18px">
+<img style="max-height:520px;max-width:100%;width:auto;display:block" src="../../images/perception-ratio-comparison.png" alt="Comparação das três razões RPB: candidatos ao NMS, recall e latência">
+</div>
+<p class="cap" style="text-align:center;margin-top:18px">Recall bate com o paper — RPB 0,0: <b style="color:var(--ink)">20,7%</b> (paper ~18%) · 0,8: <b style="color:var(--ink)">63,8%</b> (paper 64,3%). Inflação de candidatos de 120–170×. RTX 2060 · BDD100K · YOLOv5s.</p>
+<aside>Para ter credibilidade, não bastava citar o paper: eu reproduzi. Treinei as três razões do Regional Perturbation Balancing na minha RTX 2060 e os números do recall batem com os do artigo dentro da margem — 20,7% contra ~18%, 63,8% contra 64,3%. O trade-off do RPB fica visível: quanto mais stealth, menos fantasmas, mas ainda assim uma inflação de 120 a 170 vezes no número de candidatos.</aside>
+</section>

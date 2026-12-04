@@ -1,0 +1,20 @@
+{
+  "v": 5,
+  "createdOnFiles": { "v": 1, "at": "2026-12-04T19:25:59Z" },
+  "lists": "css",
+  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "title": "Defesa contra ataque de latência na percepção — apresentação",
+  "order": ["cover", "problema", "reproducao", "ataque", "literatura", "defesa", "resultado", "limitacao", "fecho"],
+  "sections": {
+    "s1": { "description": "O ataque de latência Groundswell, trazido para o projeto.", "start": "cover" },
+    "s2": { "description": "Reprodução dos números do paper no simulador.", "start": "reproducao" },
+    "s3": { "description": "A defesa: literatura, desenho e resultados.", "start": "literatura" },
+    "s4": { "description": "Limitação honesta e a cajadada dupla.", "start": "limitacao" }
+  },
+  "faces": {
+    "space-grotesk": { "family": "Space Grotesk", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" },
+    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" },
+    "jetbrains-mono": { "family": "JetBrains Mono", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" }
+  },
+  "designSystems": []
+}

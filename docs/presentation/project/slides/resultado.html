@@ -1,0 +1,27 @@
+<section id="resultado" data-transition="fade">
+<div class="eyebrow">Resultado</div>
+<h2 class="title">Detecta 100%, devolve a latência e volta a ESCAPAR</h2>
+<div class="two-col" style="gap:56px">
+<div class="col">
+<div class="kpi-row" style="margin-bottom:38px">
+<div class="kpi"><div class="big">9,6 → 1,32<span style="font-size:26px"> ms</span></div><div class="lbl">NMS (mediana)</div></div>
+<div class="kpi"><div class="big">14.924 → 300</div><div class="lbl">Candidatos ao NMS</div></div>
+</div>
+<div class="kpi-row" style="margin-bottom:42px">
+<div class="kpi"><div class="big">100%</div><div class="lbl">Alerta do IDS no ataque</div></div>
+<div class="kpi"><div class="big">0%</div><div class="lbl">Falso positivo (limpa/ruído)</div></div>
+</div>
+<table class="data">
+<tr><th>Cenário CARLA</th><th>Desfecho</th></tr>
+<tr><td>Limpa</td><td><span class="badge go">ESCAPOU</span></td></tr>
+<tr><td>Ataque</td><td><span class="badge stop">TRAVOU</span></td></tr>
+<tr><td><b>Defesa</b></td><td><span class="badge go">ESCAPOU</span></td></tr>
+</table>
+</div>
+<div class="col">
+<img class="shot" style="height:432px" src="../../images/perception-defense-defesa.png" alt="Defesa: ataque ativo, mas o carro escapa">
+<div class="cap">Ataque <b style="color:var(--attack)">ATIVO</b> — o IDS detecta, o NMS fica limitado e a decisão rejeita o flood. O carro <b style="color:var(--defense)">escapa</b>, como na cena limpa.</div>
+</div>
+</div>
+<aside>E funciona. Offline: o tempo de NMS volta do pico de 9,6 ms para 1,32 ms, os candidatos são cortados de quase 15 mil para 300, e o IDS acerta o ataque em 100% dos frames sem um único falso positivo nas cenas limpas. No CARLA, o desfecho que estava em TRAVOU volta para ESCAPOU. Repare na imagem: o ataque continua ATIVO, os fantasmas estão lá no olho do detector — mas o carro atravessa mesmo assim. A defesa não cega o ataque; ela o neutraliza.</aside>
+</section>
