@@ -1,5 +1,10 @@
 #!/bin/bash
 
+set -Ee -o pipefail
+trap 'status=$?; echo "Installation failed at line ${LINENO} (exit ${status})." >&2; exit "$status"' ERR
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
     cat <<EOF
 Usage: $0 [-h|--help]
@@ -96,7 +101,7 @@ else
 fi
 
 echo "Installing Python dependencies into '${CONDA_ENV_NAME}'..."
-conda run -n "${CONDA_ENV_NAME}" pip install -r requirements.txt
+conda run --live-stream -n "${CONDA_ENV_NAME}" python -X faulthandler -m pip install -r "${SCRIPT_DIR}/requirements.txt"
 
 echo "Python environment ready. Activate it with:"
 echo "    conda activate ${CONDA_ENV_NAME}"

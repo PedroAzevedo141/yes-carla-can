@@ -1,0 +1,21 @@
+<section id="problema" data-transition="fade">
+<div class="eyebrow attack">O ataque · Parte 1</div>
+<h2 class="title">Groundswell inunda o NMS até a percepção travar</h2>
+<div class="two-col">
+<div class="col">
+<ul class="points">
+<li>O <b>NMS</b> (supressão de não-máximos) tem custo <span class="mono">O(n²)</span> no número de candidatos.</li>
+<li>A perturbação treinada injeta milhares de <b>caixas-fantasma</b> acima do limiar de confiança.</li>
+<li>Candidatos por frame: <span class="mono" style="color:var(--attack)">~88 → ~15.000</span>. A latência estoura e a faixa do carro enche de obstáculos falsos.</li>
+</ul>
+</div>
+<div class="col">
+<div class="paper">
+<div class="eyebrow" style="margin-bottom:18px">Trazido para o projeto</div>
+<div class="ttl">Investigating Stealthy Latency Attacks Against Camera-Based Object Detection Systems</div>
+<div class="meta">Xia, Gao &amp; Shi — Universidade de Delaware<br>USENIX VehicleSec 2026<br>Ataque <b style="color:var(--ink)">Groundswell</b> · <i>Regional Perturbation Balancing</i></div>
+</div>
+</div>
+</div>
+<aside>O coração do ataque é o custo quadrático do NMS. Em vez de enganar o detector para errar uma caixa, o atacante faz ele gerar milhares de caixas verdadeiras-demais. O número de candidatos salta de ~88 para ~15 mil por frame. É furtivo porque as detecções reais continuam lá — só que afogadas. É esse o paper que eu trouxe para dentro do projeto do senhor.</aside>
+</section>

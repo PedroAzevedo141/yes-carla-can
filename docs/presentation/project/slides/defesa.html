@@ -1,0 +1,11 @@
+<section id="defesa" data-transition="fade">
+<div class="eyebrow">A defesa · Parte 4</div>
+<h2 class="title">Minha defesa: o IDS do projeto, agora na câmera</h2>
+<p class="lede" style="margin-bottom:44px">Um invólucro de runtime sobre o detector congelado — espelha o IDS de CAN (<span class="mono" style="font-size:24px;color:var(--ink)">id_time</span>) para a percepção. Três camadas:</p>
+<div class="cards">
+<div class="card"><div class="step">01 · detecção</div><h3>PerceptionIDS</h3><p>Monitor estatístico da contagem de candidatos M. Só frames benignos alimentam o baseline, então o ataque não consegue arrastá-lo para se esconder.</p></div>
+<div class="card"><div class="step">02 · mitigação</div><h3>NMS limitado</h3><p>Corta os candidatos ao top-K por confiança antes do NMS, matando o O(n²) — mas ainda reporta o M real ao IDS.</p></div>
+<div class="card"><div class="step">03 · decisão</div><h3>Decisão segura</h3><p>Sob alerta, ignora o flood de fantasmas, mas continua freando por um obstáculo único e genuíno.</p></div>
+</div>
+<aside>A sacada que une com o projeto do senhor: o projeto já tem um IDS no barramento CAN, o id_time, que aprende o normal e alerta no anômalo. Eu espelhei essa mesma filosofia para a câmera. Camada 1, detectar: o PerceptionIDS vigia a contagem de candidatos. Camada 2, mitigar: o NMS limitado corta o custo quadrático. Camada 3, decidir: sob alerta, a direção ignora a enxurrada de fantasmas mas ainda freia por um obstáculo real. Nada disso toca os pesos do modelo — é tudo runtime.</aside>
+</section>

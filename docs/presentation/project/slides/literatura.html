@@ -1,0 +1,13 @@
+<section id="literatura" data-transition="fade">
+<div class="eyebrow">A defesa · Parte 3</div>
+<h2 class="title">Não inventei no escuro: revisei a literatura</h2>
+<table class="data">
+<tr><th style="width:36%">Trabalho</th><th>Contribuição que fundamenta o desenho</th></tr>
+<tr><td><b>Phantom Sponges</b><br><span style="color:var(--muted);font-size:20px">Shapira et al. · WACV 2023</span></td><td>A perturbação universal que infla o NMS — e já pede “detectar o ataque e eliminar os fantasmas”.</td></tr>
+<tr><td><b>Overload</b><br><span style="color:var(--muted);font-size:20px">Chen et al. · CVPR 2024</span></td><td>Mostra a inferência até 10× mais lenta em dispositivos de borda (Jetson NX).</td></tr>
+<tr><td><b>Beyond PhantomSponges</b><br><span style="color:var(--muted);font-size:20px">Schoof et al. · WiseML 2024</span></td><td>Defesa por redimensionamento dinâmico da entrada (−90% no tempo de NMS).</td></tr>
+<tr><td><b>Can’t Slow Me Down / Underload</b><br><span style="color:var(--muted);font-size:20px">Wang et al. · CVPR 2025</span></td><td>Treino adversarial com a <i>objectness</i> como proxy para eliminar fantasmas.</td></tr>
+</table>
+<p class="cap" style="margin-top:28px">Panorama do campo — Survey 2026, <span class="mono">arXiv:2609.36732</span>. Referências completas em <span class="mono" style="color:var(--defense)">docs/perception-defense.md</span>.</p>
+<aside>Antes de escrever uma linha de defesa, levantei a literatura de defesas contra ataques de latência. Phantom Sponges já sugere monitorar e eliminar fantasmas; Overload mede o impacto em edge; Beyond PhantomSponges propõe redimensionar a entrada; e Underload usa treino adversarial com objectness. A minha defesa combina a detecção em runtime com uma mitigação barata — e aponta o treino adversarial como trabalho futuro. Tudo citado no documento do projeto.</aside>
+</section>
