@@ -63,6 +63,15 @@ ensure_server(){
   die "Servidor nao subiu em 120s; veja /tmp/carla_server.log"
 }
 
+# O modo imersivo (live) exige um mundo ASSINCRONO e limpo. Um servidor reusado
+# das rodadas de cenario pode recusar com "0 imagens validas"; reinicie do zero.
+restart_server(){
+  say "Reiniciando o servidor CARLA do zero (estado limpo e assincrono)..."
+  pkill -f CarlaUE4 2>/dev/null || true
+  sleep 4
+  ensure_server
+}
+
 # No WSL, uma janela WSLg recebe eventos QUIT espurios: renderiza offscreen e
 # salva os PNGs. No Linux nativo, mostra a janela de verdade.
 scenario_display(){ if is_wsl; then export SDL_VIDEODRIVER=dummy; fi; }
@@ -160,7 +169,7 @@ case "$cmd" in
 
   realtime|live)
     need_delta
-    is_wsl && echo "AVISO: no WSL a janela interativa (WSLg) pode receber eventos QUIT; o ideal e Linux nativo com display."
+    is_wsl && echo "AVISO: no WSL o render e lento (~segundos/frame) e a janela WSLg pode receber QUIT; o ideal e Linux nativo com GPU/display."
     [ -n "${DISPLAY:-}" ] || echo "AVISO: DISPLAY vazio; o modo imersivo precisa de um ambiente grafico."
     say "5) TEMPO REAL - janela imersiva do CARLA (mundo 3D + olho do detector)"
     cat <<'KEYS'
@@ -171,7 +180,7 @@ case "$cmd" in
      M            : autopilot <-> manual
      P            : salvar foto         Esc : sair
 KEYS
-    ensure_server
+    restart_server
     "$PYTHON" -m perception_latency live --source carla --immersive --spawn-demo \
       --delta "$DELTA" --host 127.0.0.1 --port "$PORT" --carla-dir "$CARLA_DIR" "$@"
     ;;
@@ -179,6 +188,11 @@ KEYS
   server)
     ensure_server
     say "Servidor rodando na porta $PORT. Ctrl+C aqui NAO o derruba (ele esta em background)."
+    ;;
+
+  restart-server|restart)
+    restart_server
+    say "Servidor reiniciado do zero na porta $PORT."
     ;;
 
   help|--help|-h|*)
