@@ -10,6 +10,7 @@ import torch
 
 from .backend import environment_manifest, image_files, load_delta, load_model, read_rgb, sync
 from .metrics import postprocess, preservation
+from .defense import bounded_postprocess
 from .report import save_preview, write_report
 
 
@@ -45,7 +46,8 @@ def evaluate(args):
         noise *= delta.norm() / noise.norm().clamp_min(1e-12)
         if noise.max().item() > 1:
             raise ValueError("O controle aleatório sairia de [0,1]; reduza a norma da perturbação.")
-        conditions.update({"random": noise, "attack": delta})
+        # "defesa" reuses the attack perturbation but runs the bounded-NMS defense.
+        conditions.update({"random": noise, "attack": delta, "defesa": delta})
         metadata.update({"delta_sha256": hashlib.sha256(Path(delta_path).read_bytes()).hexdigest(),
                          "random_l2": noise.norm().item(), "delta_l2": delta.norm().item()})
     out.mkdir(parents=True)
@@ -77,14 +79,18 @@ def evaluate(args):
                     raw = model(x)[0][0]
                     sync(device)
                     infer_end = time.perf_counter()
-                    det, metrics = postprocess(raw, args.conf, args.iou, args.max_nms)
+                    if name == "defesa":
+                        det, metrics = bounded_postprocess(raw, args.conf, args.iou, top_k=args.top_k)
+                    else:
+                        det, metrics = postprocess(raw, args.conf, args.iou, args.max_nms)
                     end = time.perf_counter()
                     detections[name] = det.detach().cpu()
                     frame_rows[name] = {"repeat": repeat, "frame": str(path.resolve()),
                                         "condition": name, "decode_resize_upload_ms": preprocess_ms,
                                         "inference_ms": (infer_end - start) * 1000,
                                         "detector_ms": (end - start) * 1000,
-                                        **metrics, "detections": len(det)}
+                                        **metrics, "detections": len(det),
+                                        "ids_alert": int(metrics["expanded_candidates"] > args.ids_threshold)}
                     if repeat == 0 and frame_index < args.previews:
                         preview_images[name] = x.detach().cpu()
                 for name in names:

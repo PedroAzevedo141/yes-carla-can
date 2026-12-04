@@ -21,6 +21,7 @@ import torch
 
 from .backend import PROJECT, load_delta, load_model, sync
 from .decision import decide, phantom_brake
+from .defense import PerceptionIDS, bounded_postprocess, defended_decide
 from .metrics import postprocess
 from .scenario import CrossingScenario, ESCAPED, RUNNING, TRAPPED
 
@@ -40,6 +41,17 @@ def _infer(model, tensor, device, args):
     raw = model(tensor)[0][0]
     sync(device)
     boxes, stats = postprocess(raw, args.conf, args.iou, args.max_nms)
+    stats = {**stats, "detector_ms": (time.perf_counter() - start) * 1000, "detections": len(boxes)}
+    return boxes.detach().cpu(), stats
+
+
+def _infer_defended(model, tensor, device, args):
+    """Like _infer, but with the bounded-NMS mitigation (candidate cap at top_k)."""
+    sync(device)
+    start = time.perf_counter()
+    raw = model(tensor)[0][0]
+    sync(device)
+    boxes, stats = bounded_postprocess(raw, args.conf, args.iou, top_k=args.top_k)
     stats = {**stats, "detector_ms": (time.perf_counter() - start) * 1000, "detections": len(boxes)}
     return boxes.detach().cpu(), stats
 
@@ -145,19 +157,21 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
 
         for _ in range(args.warmup):
             world.tick()
-            front_q.get(timeout=5)
-            chase_q.get(timeout=5)
+            front_q.get(timeout=45)
+            chase_q.get(timeout=45)
 
         armed_ticks = phantom_ticks = 0
+        defended = condition == "defesa"
+        ids = PerceptionIDS()
         last = None
         while scenario.outcome() == RUNNING and scenario.tick < args.max_ticks:
             loop_start = time.perf_counter()
             world.tick()
-            front_rgb = _grab_rgb(front_q.get(timeout=5))
-            world_rgb = _grab_rgb(chase_q.get(timeout=5))
+            front_rgb = _grab_rgb(front_q.get(timeout=45))
+            world_rgb = _grab_rgb(chase_q.get(timeout=45))
             rgb = cv2.resize(front_rgb, (640, 640), interpolation=cv2.INTER_LINEAR)
             clean = torch.from_numpy(np.ascontiguousarray(rgb.transpose(2, 0, 1))).float().unsqueeze(0).to(device) / 255
-            armed = condition == "attack" and scenario.committed()
+            armed = condition in ("attack", "defesa") and scenario.committed()
             if armed:
                 active = (clean + delta).clamp(0, 1)
                 active_rgb = np.rint(active[0].cpu().permute(1, 2, 0).numpy() * 255).clip(0, 255).astype(np.uint8)
@@ -165,9 +179,19 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
                 active, active_rgb = clean, rgb
             with torch.no_grad():
                 clean_boxes, clean_stats = _infer(model, clean, device, args)
-                active_boxes, active_stats = (_infer(model, active, device, args) if armed else (clean_boxes, clean_stats))
+                if not armed:
+                    active_boxes, active_stats = clean_boxes, clean_stats
+                elif defended:
+                    active_boxes, active_stats = _infer_defended(model, active, device, args)
+                else:
+                    active_boxes, active_stats = _infer(model, active, device, args)
             clean_decision = decide(clean_boxes)
-            active_decision = decide(active_boxes)
+            if defended:
+                # Perception IDS sees the pre-cap candidate explosion and rejects the flood.
+                ids_alert = ids.update(active_stats["expanded_candidates"])
+                active_decision = defended_decide(active_boxes, ids_alert)
+            else:
+                active_decision = decide(active_boxes)
             brake = active_decision["action"] == "FREAR"
             scenario.advance(brake)
             ego.set_transform(transform_at(ego_yaw, scenario.ego_pos))
@@ -183,7 +207,7 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
                                  "phantom_brake": phantom_brake(clean_decision, active_decision)}}
             if view is not None:
                 rate = phantom_ticks / armed_ticks if armed_ticks else None
-                view.draw(world_rgb, "attack" if condition == "attack" else "clean", last, "",
+                view.draw(world_rgb, "attack" if condition in ("attack", "defesa") else "clean", last, "",
                           scenario.tick, 0, {"manual": False, "safety_brake": brake}, rate)
                 _pump(view)
                 view.tick()
@@ -196,7 +220,7 @@ def _run_condition(world, carla, model, device, delta, view, args, condition, ou
         if view is not None and last is not None:
             style = OUTCOME_STYLE.get(outcome, (225, 181, 85))
             for _ in range(int(2.5 * 30)):
-                view.draw(last["world_rgb"], "attack" if condition == "attack" else "clean", last, "",
+                view.draw(last["world_rgb"], "attack" if condition in ("attack", "defesa") else "clean", last, "",
                           scenario.tick, 0, {"manual": False, "safety_brake": False}, None, (outcome, style))
                 _pump(view)
                 view.tick()
@@ -234,7 +258,7 @@ def run_carla(args):
 
     output = Path(args.output or PROJECT / ".perception/runs" / f"crossing-{int(time.time())}").resolve()
     output.mkdir(parents=True, exist_ok=True)
-    conditions = ["clean", "attack"] if args.condition == "all" else [args.condition]
+    conditions = ["clean", "attack", "defesa"] if args.condition == "all" else [args.condition]
 
     model, device = load_model(args.device)
     delta = load_delta(args.delta).to(device)

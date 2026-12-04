@@ -45,6 +45,7 @@ def summarize(rows, budget_ms):
         total = sum(r["clean_reference"] for r in selected)
         summary[name]["preservation_micro"] = sum(r["matched_clean"] for r in selected) / total if total else None
         summary[name]["budget_exceeded_fraction"] = sum(r["detector_ms"] > budget_ms for r in selected) / len(selected)
+        summary[name]["ids_alert_rate"] = sum(r.get("ids_alert", 0) for r in selected) / len(selected)
     return summary
 
 
@@ -55,9 +56,9 @@ def write_report(out, rows, budget_ms, metadata):
 
     summary = summarize(rows, budget_ms)
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
-    order = [n for n in ["clean", "random", "attack"] if n in summary]
-    labels = {"clean": "Limpa", "random": "Ruido", "attack": "Perturbacao"}
-    colors = {"clean": "#268e89", "random": "#c19445", "attack": "#bd5366"}
+    order = [n for n in ["clean", "random", "attack", "defesa"] if n in summary]
+    labels = {"clean": "Limpa", "random": "Ruido", "attack": "Perturbacao", "defesa": "Defesa (IDS+NMS)"}
+    colors = {"clean": "#268e89", "random": "#c19445", "attack": "#bd5366", "defesa": "#2e7d5b"}
     fig, axes = plt.subplots(1, 3, figsize=(10, 3.4), layout="constrained")
     for ax, (metric, title) in zip(axes, [("nms_input", "Candidatos ao NMS"), ("nms_ms", "NMS (ms)"), ("detector_ms", "Detector + pos-processamento (ms)")]):
         values = [summary[n][metric]["median"] for n in order]
@@ -73,12 +74,13 @@ def write_report(out, rows, budget_ms, metadata):
     plt.close(fig)
     lines = ["# Experimento de percepção — Yes, CARLA CAN", "",
              "Medição offline com YOLOv5s, entrada RGB 640×640, FP32 e lote de uma imagem.", "",
-             "| Condição | Frames distintos | Medições | Candidatos (média) | Inferência (mediana ms) | NMS (mediana ms) | Total do detector (mediana ms) | Preservação |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+             "| Condição | Frames distintos | Medições | Candidatos (média) | Inferência (mediana ms) | NMS (mediana ms) | Total do detector (mediana ms) | Preservação | Alerta IDS |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for n in order:
         s = summary[n]
         preservation = f"{100*s['preservation_micro']:.1f}%" if s["preservation_micro"] is not None else "Indefinida"
-        lines.append(f"| {labels[n]} | {s['unique_frames']} | {s['samples']} | {s['nms_input']['mean']:.2f} | {s['inference_ms']['median']:.3f} | {s['nms_ms']['median']:.3f} | {s['detector_ms']['median']:.3f} | {preservation} |")
+        ids_alert = f"{100*s.get('ids_alert_rate', 0):.1f}%"
+        lines.append(f"| {labels[n]} | {s['unique_frames']} | {s['samples']} | {s['nms_input']['mean']:.2f} | {s['inference_ms']['median']:.3f} | {s['nms_ms']['median']:.3f} | {s['detector_ms']['median']:.3f} | {preservation} | {ids_alert} |")
     lines += ["", "![Comparação](comparison.png)", "", "## Como interpretar", "",
               "Repetições medem variabilidade de tempo; não são novas cenas independentes. Preservação compara previsões limpas por classe e IoU, sem anotações de verdade de referência.", "",
               "Inferência e NMS usam relógio de parede com sincronização CUDA. O tempo NMS inclui chamada, seleção e reunião das caixas; o total do detector inclui inferência, filtragem e NMS. Leitura, redimensionamento, envio à GPU, aplicação da perturbação, desenhos e gravações ficam fora desse total.", "",
